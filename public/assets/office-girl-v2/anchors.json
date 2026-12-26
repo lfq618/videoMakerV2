@@ -1,0 +1,24 @@
+{
+  "bodyWidth": 690,
+  "bodyHeight": 815,
+  "deskWidth": 791,
+  "deskHeight": 550,
+  "leftHeelPivot": [
+    148,
+    754
+  ],
+  "rightHeelPivot": [
+    334,
+    779
+  ],
+  "leftNaturalLiftDeg": 35.37,
+  "rightNaturalLiftDeg": -5.34,
+  "neckPivot": [
+    459,
+    296
+  ],
+  "coreCenter": [
+    435,
+    594
+  ]
+}

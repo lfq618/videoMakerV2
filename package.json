@@ -1,0 +1,43 @@
+{
+  "name": "videomaker-v2-rhythm-workout",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Multi-exercise rhythm workout video generator built with Remotion (Ankle, Neck, Kegel)",
+  "scripts": {
+    "dev": "remotion studio",
+    "build": "remotion bundle",
+    "typecheck": "tsc --noEmit",
+    "prepare:assets": "python scripts/prepare_v2_assets.py",
+    "gen:glb": "python scripts/generate_rigged_starter_glb.py",
+    "gen:hunyuan3d": "python scripts/generate_hunyuan3d_rigged.py",
+    "gen:expressions": "python scripts/bake_face_expressions.py",
+    "chart": "python scripts/auto_beatmap.py",
+    "daily": "node scripts/daily.mjs",
+    "render:ankle:douyin": "remotion render AnkleDouyin out/ankle-douyin.mp4",
+    "render:ankle:shorts": "remotion render AnkleShorts out/ankle-shorts.mp4",
+    "render:neck:douyin": "remotion render NeckDouyin out/neck-douyin.mp4",
+    "render:neck:shorts": "remotion render NeckShorts out/neck-shorts.mp4",
+    "render:kegel:douyin": "remotion render KegelDouyin out/kegel-douyin.mp4",
+    "render:kegel:shorts": "remotion render KegelShorts out/kegel-shorts.mp4"
+  },
+  "dependencies": {
+    "@react-three/fiber": "^9.8.2",
+    "@remotion/cli": "4.0.551",
+    "@remotion/google-fonts": "4.0.551",
+    "@remotion/media": "4.0.551",
+    "@remotion/media-utils": "4.0.551",
+    "@remotion/three": "4.0.551",
+    "@remotion/zod-types": "4.0.551",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "4.0.551",
+    "three": "^0.188.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2"
+  }
+}
