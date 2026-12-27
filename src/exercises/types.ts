@@ -73,6 +73,13 @@ export type CharacterExpression =
   | "shocked"
   | "frustrated";
 
+export type BossAlertPhase = "none" | "alert" | "cleared";
+
+export type BossAlertState = {
+  phase: BossAlertPhase;
+  progress: number; // 0 -> 1 within current phase
+};
+
 export type KegelPhase = "idle" | "squeeze" | "hold" | "relax";
 
 export type ActionKey =
@@ -128,6 +135,9 @@ export type CharacterPose = {
   blinkWeight: number; // 0~1 确定性自动眨眼权重
   effortIntensity: number; // 0~1 长按/保持发力强度
   headGrooveRad: number; // 随重拍轻度摇摆角（颈部拉伸模式为 0）
+  isBossAlert: boolean; // 老板路过警报状态
+  strainShake: number; // 0~1 长按憋力微颤
+  typingIntensity: number; // 0~1 假装敲键盘律动
   beatPulse: number; // 0~1
   outroProgress: number; // 0~1
   activeZone: "feet" | "neck" | "core" | "none";
@@ -160,6 +170,11 @@ export type ExerciseLocalizedCopy = {
     { label: string; color: string },
   ];
   countdownTips: readonly [string, string, string];
+  introBubble: string;
+  bossAlertBanner: string;
+  bossClearedBanner: string;
+  bossAlertBubble: string;
+  bossClearedBubble: string;
   timeLeftLabel: string;
   repsLabel: string;
   repUnit: string;
@@ -172,6 +187,8 @@ export type ExerciseLocalizedCopy = {
   outroBadge: string;
   outroTitle: string;
   outroSubtitle: string;
+  outroRankTitle: string;
+  outroPaidTag: string;
   outroStatLabels: readonly [string, string, string, string];
   outroCta: string;
   outroSubCta: string;
@@ -188,6 +205,8 @@ export type WorkoutFrameState = {
   actionTrack: TrackId | "idle";
   promptText: string;
   danmaku: string;
+  thoughtBubble: string | null;
+  bossAlert: BossAlertState;
   activeJudgments: ActiveJudgment[];
   beatPulse: number;
   headBob: number;

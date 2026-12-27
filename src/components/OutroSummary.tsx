@@ -7,6 +7,8 @@ export type OutroSummaryProps = {
   platform: PlatformType;
   copy: ExerciseLocalizedCopy;
   songTitle: string;
+  rankTitle: string;
+  paidTag: string;
   outroCta: string;
   outroSubCta: string;
   totalReps: number;
@@ -19,6 +21,8 @@ export const OutroSummary: React.FC<OutroSummaryProps> = ({
   platform,
   copy,
   songTitle,
+  rankTitle,
+  paidTag,
   outroCta,
   outroSubCta,
   totalReps,
@@ -64,7 +68,7 @@ export const OutroSummary: React.FC<OutroSummaryProps> = ({
         fontFamily: HUD_FONT_FAMILY,
         color: "#F8FAFC",
         pointerEvents: "none",
-        padding: "250px 80px 0",
+        padding: "208px 80px 0",
         boxSizing: "border-box",
       }}
     >
@@ -111,7 +115,7 @@ export const OutroSummary: React.FC<OutroSummaryProps> = ({
         {copy.outroSubtitle.replaceAll("{songTitle}", songTitle)}
       </div>
 
-      <div style={{ display: "flex", gap: 16, marginBottom: 30 }}>
+      <div style={{ display: "flex", gap: 16, marginBottom: 22 }}>
         {stats.map((item) => {
           const s = spring({
             frame: Math.max(0, frame - item.delay),
@@ -161,6 +165,53 @@ export const OutroSummary: React.FC<OutroSummaryProps> = ({
             </div>
           );
         })}
+      </div>
+
+      {/* 搞笑摸鱼成就称号 + 带薪自律徽章 */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 16,
+          marginBottom: 24,
+          opacity: interpolate(ctaSpring, [0, 0.5], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }),
+          transform: `translateY(${interpolate(ctaSpring, [0, 1], [16, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })}px)`,
+        }}
+      >
+        <div
+          style={{
+            padding: "10px 24px",
+            borderRadius: 999,
+            background: "linear-gradient(135deg, rgba(253, 224, 71, 0.22) 0%, rgba(245, 158, 11, 0.18) 100%)",
+            border: `1.5px solid ${GOLD_YELLOW}`,
+            boxShadow: "0 0 22px rgba(253, 224, 71, 0.28)",
+            fontSize: 23,
+            fontWeight: 900,
+            color: "#FEF08A",
+            letterSpacing: 0.8,
+            whiteSpace: "nowrap",
+          }}
+        >
+          🏆 {platform === "shorts" ? "RANK · " : "称号 · "}
+          {rankTitle}
+        </div>
+        <div
+          style={{
+            padding: "10px 24px",
+            borderRadius: 999,
+            background: `${primaryColor}20`,
+            border: `1.5px solid ${primaryColor}`,
+            boxShadow: `0 0 22px ${primaryColor}33`,
+            fontSize: 23,
+            fontWeight: 900,
+            color: "#F8FAFC",
+            letterSpacing: 0.6,
+            whiteSpace: "nowrap",
+          }}
+        >
+          💰 {paidTag}
+        </div>
       </div>
 
       <div

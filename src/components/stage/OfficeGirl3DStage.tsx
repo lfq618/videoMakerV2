@@ -13,7 +13,8 @@ import {
   SKY_BLUE,
   SOFT_VIOLET,
 } from "../../data/presets";
-import { CharacterPose, CharacterPosture, ExerciseId, TrackId } from "../../exercises/types";
+import { CharacterPose, CharacterPosture, ExerciseId, LevelNumber, TrackId } from "../../exercises/types";
+import { ComicThoughtBubble } from "./ComicThoughtBubble";
 import {
   AnkleAxisOption,
   GlbPoseMode,
@@ -48,6 +49,10 @@ export type OfficeGirl3DStageProps = {
   isOutro: boolean;
   showMusicNotes: boolean;
   particleTimeSec: number;
+  thoughtBubble?: string | null;
+  bubbleVariant?: "normal" | "intro" | "alert" | "cleared";
+  currentLevel?: LevelNumber;
+  outroTimeSec?: number;
 };
 
 const BASE_ASSEMBLY_YAW = -0.58;
@@ -200,6 +205,60 @@ const FloatingMusicNotes3D: React.FC<{ timeSec: number; basePos: [number, number
   );
 };
 
+const CONFETTI_COLORS = [LEFT_CYAN, RIGHT_ORANGE, GOLD_YELLOW, ROSE_PINK, SKY_BLUE, MINT_GREEN, SOFT_VIOLET];
+
+/** 片尾欢呼 3D 确定性礼花彩带爆发（零 Math.random） */
+const OutroConfetti3D: React.FC<{ timeSec: number; basePos: [number, number, number] }> = ({
+  timeSec,
+  basePos,
+}) => {
+  const pieces = Array.from({ length: 36 }, (_, i) => {
+    const s1 = Math.sin(i * 12.9898 + 1.3) * 43758.5453;
+    const r1 = s1 - Math.floor(s1);
+    const s2 = Math.sin(i * 78.233 + 2.7) * 43758.5453;
+    const r2 = s2 - Math.floor(s2);
+    const s3 = Math.sin(i * 39.425 + 4.1) * 43758.5453;
+    const r3 = s3 - Math.floor(s3);
+    const delay = r1 * 0.45;
+    const t = Math.max(0, timeSec - delay);
+    const cyc = t % 3.2;
+    const angle = (r2 - 0.5) * Math.PI * 1.15;
+    const speed = 0.85 + r3 * 0.95;
+    const vx = Math.sin(angle) * speed * 1.05;
+    const vy = Math.cos(angle) * speed * 1.25 + 0.55;
+    const vz = (r1 - 0.5) * 0.65;
+    const x = vx * cyc + Math.sin(cyc * 5 + i) * 0.08;
+    const y = vy * cyc - 0.5 * 1.15 * cyc * cyc;
+    const z = vz * cyc - 0.15;
+    const op = interpolate(cyc, [0, 0.12, 2.5, 3.1], [0, 1, 1, 0], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+    return {
+      i,
+      x,
+      y,
+      z,
+      rx: cyc * (4 + r1 * 5) + i,
+      ry: cyc * (3 + r2 * 6),
+      rz: cyc * (5 + r3 * 4),
+      color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+      op,
+    };
+  });
+
+  return (
+    <group position={[basePos[0], basePos[1] - 0.35, basePos[2]]}>
+      {pieces.map((p) => (
+        <mesh key={p.i} position={[p.x, p.y, p.z]} rotation={[p.rx, p.ry, p.rz]}>
+          <planeGeometry args={[0.048, 0.028]} />
+          <meshBasicMaterial color={p.color} side={THREE.DoubleSide} transparent opacity={p.op} depthWrite={false} />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
 export const OfficeGirl3DStage: React.FC<OfficeGirl3DStageProps> = ({
   width,
   height,
@@ -225,6 +284,10 @@ export const OfficeGirl3DStage: React.FC<OfficeGirl3DStageProps> = ({
   isOutro,
   showMusicNotes,
   particleTimeSec,
+  thoughtBubble = null,
+  bubbleVariant = "normal",
+  currentLevel = 1,
+  outroTimeSec = 0,
 }) => {
   const userYaw = (glbRotationYDeg * Math.PI) / 180;
   const [rigReport, setRigReport] = useState<RigAnchorsAndReport | null>(null);
@@ -304,6 +367,8 @@ export const OfficeGirl3DStage: React.FC<OfficeGirl3DStageProps> = ({
               showArmrests={!isDesklessKegel}
               seatTopY={0.34}
               deskTopY={0.69}
+              beatPulse={pose.beatPulse}
+              level={currentLevel}
             />
           </group>
         ) : null}
@@ -340,16 +405,30 @@ export const OfficeGirl3DStage: React.FC<OfficeGirl3DStageProps> = ({
         {showMusicNotes ? (
           <FloatingMusicNotes3D timeSec={particleTimeSec} basePos={headTopPos} c1={primaryColor} c2={secondaryColor} />
         ) : null}
+
+        {isOutro ? <OutroConfetti3D timeSec={outroTimeSec} basePos={headTopPos} /> : null}
       </ThreeCanvas>
+
+      {/* 漫画感打工人内心 OS 气泡（第 0 帧封面 + 正片搞笑金句 + 老板警报反转） */}
+      {!isOutro && thoughtBubble ? (
+        <ComicThoughtBubble
+          text={thoughtBubble}
+          variant={bubbleVariant}
+          accentColor={primaryColor}
+          topPx={218}
+          leftPx={56}
+          timeSec={particleTimeSec}
+        />
+      ) : null}
 
       {/* 左侧悬浮磨砂提示框（与 2.5D 模式位置和风格完全一致） */}
       {!isIntro && !isOutro ? (
         <div
           style={{
             position: "absolute",
-            left: 78,
+            left: 48,
             top: 1400 - (1920 - height),
-            padding: "16px 26px",
+            padding: "14px 22px",
             borderRadius: 20,
             background:
               "linear-gradient(180deg, rgba(44, 58, 92, 0.72) 0%, rgba(28, 38, 68, 0.84) 100%)",
@@ -365,10 +444,10 @@ export const OfficeGirl3DStage: React.FC<OfficeGirl3DStageProps> = ({
         >
           <span
             style={{
-              fontSize: 26,
+              fontSize: 24,
               fontWeight: 800,
               color: "#FFFFFF",
-              letterSpacing: 1,
+              letterSpacing: 0.8,
               whiteSpace: "nowrap",
               fontFamily: HUD_FONT_FAMILY,
               textShadow: "0 2px 8px rgba(0,0,0,0.4)",

@@ -160,10 +160,10 @@ export const RemotionRoot: React.FC = () => {
           schema={WorkoutCoverSchema}
           defaultProps={{
             exercise: "ankle",
-            badgeText: "久坐水肿救星 · 52秒",
-            titleLine1: "用脚尖弹",
+            badgeText: "带薪摸鱼练小腿 · 52秒",
+            titleLine1: "桌下踩电音",
             titleLine2: "《卡农》",
-            subtitle: "工位偷偷瘦小腿 · 音游跟练",
+            subtitle: "老板路过看不出 · 缝纫机大师",
             primaryColor: getExercisePlugin("ankle").defaultPrimaryColor,
             secondaryColor: getExercisePlugin("ankle").defaultSecondaryColor,
           }}
@@ -176,10 +176,10 @@ export const RemotionRoot: React.FC = () => {
           schema={WorkoutCoverSchema}
           defaultProps={{
             exercise: "neck",
-            badgeText: "低头族救星 · 慢节奏",
-            titleLine1: "52秒松开",
-            titleLine2: "僵硬颈椎",
-            subtitle: "四向舒缓拉伸 · 告别富贵包",
+            badgeText: "摸鱼护颈 · 专治PPT颈椎",
+            titleLine1: "带薪拯救",
+            titleLine2: "僵硬脖子",
+            subtitle: "咔吧一声复活 · 铁血颈椎战士",
             primaryColor: getExercisePlugin("neck").defaultPrimaryColor,
             secondaryColor: getExercisePlugin("neck").defaultSecondaryColor,
           }}
@@ -192,10 +192,10 @@ export const RemotionRoot: React.FC = () => {
           schema={WorkoutCoverSchema}
           defaultProps={{
             exercise: "kegel",
-            badgeText: "工位隐蔽打卡 · 52秒",
-            titleLine1: "悄悄提肛",
-            titleLine2: "盆底觉醒",
-            subtitle: "快慢呼吸节律 · 没人看得出来",
+            badgeText: "工位带薪提肛 · 零破绽",
+            titleLine1: "表面敲代码",
+            titleLine2: "暗中练神功",
+            subtitle: "同事以为我在发呆 · 提肛宗师",
             primaryColor: getExercisePlugin("kegel").defaultPrimaryColor,
             secondaryColor: getExercisePlugin("kegel").defaultSecondaryColor,
           }}

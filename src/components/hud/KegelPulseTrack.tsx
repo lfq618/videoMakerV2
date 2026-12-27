@@ -220,7 +220,8 @@ export const KegelPulseTrack: React.FC<KegelPulseTrackProps> = ({
                   position: "absolute",
                   left: "50%",
                   top: Math.min(JUDGMENT_LINE_Y + 6, headY),
-                  width: 108,
+                  minWidth: 168,
+                  padding: "0 22px",
                   height: 60,
                   transform: `translate(-50%, -50%) scale(${nearHit ? 1.12 : 1})`,
                   borderRadius: 999,
@@ -230,11 +231,12 @@ export const KegelPulseTrack: React.FC<KegelPulseTrackProps> = ({
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
+                  boxSizing: "border-box",
                   opacity,
                   zIndex: 7,
                 }}
               >
-                <span style={{ color: "#FFFFFF", fontSize: 22, fontWeight: 900, letterSpacing: 1 }}>
+                <span style={{ color: "#FFFFFF", fontSize: 22, fontWeight: 900, letterSpacing: 1, whiteSpace: "nowrap" }}>
                   ↑ {copy.actions.squeeze}
                 </span>
               </div>

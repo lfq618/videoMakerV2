@@ -1,7 +1,9 @@
 import { Easing, interpolate, spring } from "remotion";
 import {
   ActiveJudgment,
+  BossAlertState,
   CharacterPose,
+  ExerciseId,
   ExerciseLocalizedCopy,
   ExercisePlugin,
   LevelDef,
@@ -11,6 +13,20 @@ import {
   TrackId,
   WorkoutFrameState,
 } from "../exercises/types";
+
+export function getBossAlertWindow(exercise: ExerciseId): {
+  startSec: number;
+  endSec: number;
+  clearEndSec: number;
+} {
+  if (exercise === "kegel") {
+    return { startSec: 24.0, endSec: 28.0, clearEndSec: 30.0 };
+  }
+  if (exercise === "neck") {
+    return { startSec: 27.5, endSec: 31.5, clearEndSec: 33.5 };
+  }
+  return { startSec: 28.0, endSec: 32.0, clearEndSec: 34.0 };
+}
 
 const ALL_TRACKS: TrackId[] = ["left", "right", "both", "up", "down", "squeeze"];
 
@@ -253,6 +269,21 @@ export function evaluateWorkoutFrame(
   const promptText = plugin.resolvePrompt(ctx, actionKey, platform, nextNote);
   const basePose = plugin.evaluatePose(ctx);
 
+  // 老板路过警报状态机
+  const bossWin = getBossAlertWindow(plugin.id);
+  let bossAlert: BossAlertState = { phase: "none", progress: 0 };
+  if (gameplayTimeSec >= bossWin.startSec && gameplayTimeSec < bossWin.endSec) {
+    bossAlert = {
+      phase: "alert",
+      progress: Math.min(1, Math.max(0, (gameplayTimeSec - bossWin.startSec) / (bossWin.endSec - bossWin.startSec))),
+    };
+  } else if (gameplayTimeSec >= bossWin.endSec && gameplayTimeSec < bossWin.clearEndSec) {
+    bossAlert = {
+      phase: "cleared",
+      progress: Math.min(1, Math.max(0, (gameplayTimeSec - bossWin.endSec) / (bossWin.clearEndSec - bossWin.endSec))),
+    };
+  }
+
   // 发力强度（提肛 hold/高张力 或 脚尖双脚长按保持）
   const effortIntensity =
     plugin.id === "kegel"
@@ -265,6 +296,29 @@ export function evaluateWorkoutFrame(
         ? 1
         : 0;
 
+  // 长按憋力微颤（0~1）
+  let strainShake = 0;
+  if (plugin.id === "kegel" && basePose.kegelPhase === "hold" && basePose.kegelHoldProgress > 0.58) {
+    strainShake = Math.min(1, (basePose.kegelHoldProgress - 0.58) / 0.34);
+    if (gameplayTimeSec > 43) {
+      strainShake = Math.min(1, Math.max(strainShake, 0.85));
+    }
+  } else if (plugin.id === "ankle" && trackHolding.left && trackHolding.right) {
+    strainShake = 0.55;
+  }
+
+  // 假装敲键盘律动强度（0~1）
+  const typingIntensity =
+    bossAlert.phase === "alert"
+      ? 1.0
+      : plugin.id !== "kegel"
+        ? currentLevel.level === 3
+          ? 0.55
+          : currentLevel.level === 2
+            ? 0.35
+            : 0.15
+        : 0;
+
   // 表情状态机升级：LV.01 tired -> LV.02 focused -> 发力 effort -> LV.03 happy
   let expression = basePose.expression;
   if (
@@ -274,19 +328,28 @@ export function evaluateWorkoutFrame(
     expression = "effort";
   }
 
-  // 闭眼/笑眼表情自动抑制眨眼冲突
-  const isClosedEyeExpr =
-    expression === "happy" || expression === "relieved" || expression === "effort";
-  const blinkWeight = isClosedEyeExpr ? 0 : computeBlinkWeight(gameplayTimeSec);
-
   // 随音乐节拍轻度俏皮摆头（颈部拉伸模式强制置 0，确保拉伸动作规范）
   const grooveAmpDeg =
     currentLevel.level === 3 ? 5.2 : currentLevel.level === 2 ? 3.8 : 2.5;
-  const headGrooveRad =
+  let headGrooveRad =
     plugin.id === "neck"
       ? 0
       : Math.sin(((gameplayTimeSec - firstBeatSec) / secPerBeat) * Math.PI) *
         ((grooveAmpDeg * Math.PI) / 180);
+
+  // 老板路过时强切“正经盯屏 + 停止晃头 + 微紧张发抖”；危机解除时瞬间笑眼
+  if (bossAlert.phase === "alert") {
+    expression = "focused";
+    headGrooveRad = 0;
+    strainShake = Math.max(strainShake, 0.25);
+  } else if (bossAlert.phase === "cleared") {
+    expression = "happy";
+  }
+
+  // 闭眼/笑眼表情自动抑制眨眼冲突
+  const isClosedEyeExpr =
+    expression === "happy" || expression === "relieved" || expression === "effort";
+  const blinkWeight = isClosedEyeExpr ? 0 : computeBlinkWeight(gameplayTimeSec);
 
   const pose: CharacterPose = {
     ...basePose,
@@ -294,6 +357,9 @@ export function evaluateWorkoutFrame(
     blinkWeight,
     effortIntensity,
     headGrooveRad,
+    isBossAlert: bossAlert.phase === "alert",
+    strainShake,
+    typingIntensity,
   };
 
   const danmaku = resolveDynamicDanmaku(
@@ -304,6 +370,12 @@ export function evaluateWorkoutFrame(
     currentLevel,
     totalReps,
   );
+  const thoughtBubble =
+    bossAlert.phase === "alert"
+      ? copy.bossAlertBubble
+      : bossAlert.phase === "cleared"
+        ? copy.bossClearedBubble
+        : danmaku.replace(/^♪\s*/, "");
   const remainingSec = Math.max(0, Math.ceil(gameplayDurationSec - gameplayTimeSec));
 
   return {
@@ -317,6 +389,8 @@ export function evaluateWorkoutFrame(
     actionTrack,
     promptText,
     danmaku,
+    thoughtBubble,
+    bossAlert,
     activeJudgments,
     beatPulse,
     headBob,
@@ -420,6 +494,9 @@ export function applyIntroAndOutroPose(
         blinkWeight: introBlink,
         effortIntensity: 0,
         headGrooveRad: introGroove,
+        isBossAlert: false,
+        strainShake: 0,
+        typingIntensity: 0,
       };
     }
     if (plugin.id === "neck") {
@@ -437,6 +514,9 @@ export function applyIntroAndOutroPose(
         blinkWeight: introBlink,
         effortIntensity: 0,
         headGrooveRad: 0,
+        isBossAlert: false,
+        strainShake: 0,
+        typingIntensity: 0,
       };
     }
     // kegel intro
@@ -454,6 +534,9 @@ export function applyIntroAndOutroPose(
       blinkWeight: introBlink,
       effortIntensity: 0,
       headGrooveRad: introGroove,
+      isBossAlert: false,
+      strainShake: 0,
+      typingIntensity: 0,
     };
   }
 
@@ -495,6 +578,9 @@ export function applyIntroAndOutroPose(
       blinkWeight: 0,
       effortIntensity: 0,
       headGrooveRad: Math.sin((outroFrame / fps) * Math.PI * 3.0) * ((4.5 * Math.PI) / 180),
+      isBossAlert: false,
+      strainShake: 0,
+      typingIntensity: 0,
     };
   }
 

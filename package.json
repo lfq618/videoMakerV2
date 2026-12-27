@@ -11,6 +11,7 @@
     "gen:glb": "python scripts/generate_rigged_starter_glb.py",
     "gen:hunyuan3d": "python scripts/generate_hunyuan3d_rigged.py",
     "gen:expressions": "python scripts/bake_face_expressions.py",
+    "gen:sfx": "python scripts/generate_comedy_sfx.py",
     "chart": "python scripts/auto_beatmap.py",
     "daily": "node scripts/daily.mjs",
     "render:ankle:douyin": "remotion render AnkleDouyin out/ankle-douyin.mp4",

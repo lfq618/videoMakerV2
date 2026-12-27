@@ -11,6 +11,7 @@ import {
   SOFT_VIOLET,
 } from "../../data/presets";
 import { CharacterPose, ExerciseId, TrackId } from "../../exercises/types";
+import { ComicThoughtBubble } from "./ComicThoughtBubble";
 
 export type OfficeGirl25DStageProps = {
   exercise: ExerciseId;
@@ -24,6 +25,8 @@ export type OfficeGirl25DStageProps = {
   isOutro: boolean;
   showMusicNotes: boolean;
   particleTimeSec: number;
+  thoughtBubble?: string | null;
+  bubbleVariant?: "normal" | "intro" | "alert" | "cleared";
 };
 
 // 与 assets/打工人.webp 1080×1920 像素实测严格对齐
@@ -354,6 +357,8 @@ export const OfficeGirl25DStage: React.FC<OfficeGirl25DStageProps> = ({
   isOutro,
   showMusicNotes,
   particleTimeSec,
+  thoughtBubble = null,
+  bubbleVariant = "normal",
 }) => {
   const [lHeelX, lHeelY] = toScreen(LEFT_HEEL_PIVOT[0], LEFT_HEEL_PIVOT[1]);
   const [rHeelX, rHeelY] = toScreen(RIGHT_HEEL_PIVOT[0], RIGHT_HEEL_PIVOT[1]);
@@ -738,6 +743,18 @@ export const OfficeGirl25DStage: React.FC<OfficeGirl25DStageProps> = ({
           baseY={neckScreenY - 156}
           c1={primaryColor}
           c2={secondaryColor}
+        />
+      ) : null}
+
+      {/* 漫画感打工人内心 OS 气泡 */}
+      {!isOutro && thoughtBubble ? (
+        <ComicThoughtBubble
+          text={thoughtBubble}
+          variant={bubbleVariant}
+          accentColor={primaryColor}
+          topPx={1178}
+          leftPx={56}
+          timeSec={particleTimeSec}
         />
       ) : null}
 

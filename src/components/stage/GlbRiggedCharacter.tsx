@@ -111,7 +111,9 @@ const HeadEmotionFX: React.FC<{
   const isTired = expr === "tired";
   const isFocusedOrEffort = expr === "focused" || expr === "effort";
   const isHappy = expr === "happy" || expr === "relieved";
-  const isKegelRelax = exercise === "kegel" && pose.kegelPhase === "relax" && pose.outroProgress < 0.1;
+  const isBossAlert = pose.isBossAlert;
+  const isStraining = !isBossAlert && pose.strainShake > 0.35;
+  const isKegelRelax = exercise === "kegel" && pose.kegelPhase === "relax" && pose.outroProgress < 0.1 && !isBossAlert;
 
   // 4-point star helper geometry via rotated boxes
   const renderStar = (pos: [number, number, number], s: number, color: string, op: number) => (
@@ -127,34 +129,63 @@ const HeadEmotionFX: React.FC<{
     </group>
   );
 
+  const renderSweatdrop = (pos: [number, number, number], scaleMult = 1, key?: string) => (
+    <group key={key} position={pos} rotation={[0, 0, -0.18]} scale={[scaleMult, scaleMult, scaleMult]}>
+      <mesh scale={[0.78, 1.28, 0.75]}>
+        <sphereGeometry args={[0.038, 14, 12]} />
+        <meshStandardMaterial
+          color="#7DD3FC"
+          emissive="#38BDF8"
+          emissiveIntensity={0.5}
+          roughness={0.18}
+          transparent
+          opacity={0.94}
+        />
+      </mesh>
+      <mesh position={[-0.009, 0.018, 0.022]}>
+        <sphereGeometry args={[0.011, 8, 8]} />
+        <meshBasicMaterial color="#FFFFFF" transparent opacity={0.92} />
+      </mesh>
+    </group>
+  );
+
   return (
     <group name="HeadEmotionFX">
+      {/* 老板路过警报：头顶鲜红惊叹号 ! + 紧张冷汗 */}
+      {isBossAlert ? (
+        <>
+          <group
+            position={[0.35, 0.22 + Math.abs(Math.sin(timeSec * 14)) * 0.025, 0.16]}
+            scale={[1 + Math.sin(timeSec * 18) * 0.12, 1 + Math.sin(timeSec * 18) * 0.12, 1]}
+          >
+            <mesh position={[0, 0.075, 0]}>
+              <boxGeometry args={[0.044, 0.15, 0.028]} />
+              <meshStandardMaterial color="#EF4444" emissive="#EF4444" emissiveIntensity={1.1} />
+            </mesh>
+            <mesh position={[0, -0.045, 0]}>
+              <sphereGeometry args={[0.028, 12, 12]} />
+              <meshStandardMaterial color="#EF4444" emissive="#EF4444" emissiveIntensity={1.1} />
+            </mesh>
+          </group>
+          {renderSweatdrop([0.25, 0.06 - ((timeSec * 2.2) % 0.05), 0.23], 1.1)}
+        </>
+      ) : null}
+
       {/* LV.01 疲惫：左侧太阳穴轻晃冰蓝小汗滴（+X 避开眼罩边缘，正/斜侧视角均清晰可见） */}
-      {isTired ? (
-        <group
-          position={[0.25, 0.06 - Math.abs(Math.sin(timeSec * 1.9)) * 0.028, 0.23]}
-          rotation={[0, 0, -0.18]}
-        >
-          <mesh scale={[0.78, 1.28, 0.75]}>
-            <sphereGeometry args={[0.038, 14, 12]} />
-            <meshStandardMaterial
-              color="#7DD3FC"
-              emissive="#38BDF8"
-              emissiveIntensity={0.5}
-              roughness={0.18}
-              transparent
-              opacity={0.94}
-            />
-          </mesh>
-          <mesh position={[-0.009, 0.018, 0.022]}>
-            <sphereGeometry args={[0.011, 8, 8]} />
-            <meshBasicMaterial color="#FFFFFF" transparent opacity={0.92} />
-          </mesh>
-        </group>
+      {isTired && !isBossAlert
+        ? renderSweatdrop([0.25, 0.06 - Math.abs(Math.sin(timeSec * 1.9)) * 0.028, 0.23], 1.0)
+        : null}
+
+      {/* 长按憋力发抖：双侧狂冒冷汗 */}
+      {isStraining ? (
+        <>
+          {renderSweatdrop([0.26, 0.08 - ((timeSec * 1.8) % 0.06), 0.23], 0.92, "s1")}
+          {renderSweatdrop([-0.25, 0.10 - (((timeSec + 0.4) * 1.6) % 0.06), 0.21], 0.85, "s2")}
+        </>
       ) : null}
 
       {/* LV.02 专注 / effort 发力：眼罩两侧跃动金橙星芒 */}
-      {isFocusedOrEffort ? (
+      {isFocusedOrEffort && !isBossAlert ? (
         <>
           {renderStar(
             [0.27, 0.34, 0.16],
@@ -291,15 +322,37 @@ function load3DAssetCached(url: string): Promise<THREE.Object3D> {
   if (existing) return existing;
 
   const isFbx = url.toLowerCase().split("?")[0].endsWith(".fbx");
-  const promise = new Promise<THREE.Object3D>((resolve, reject) => {
-    if (isFbx) {
-      const loader = new FBXLoader();
-      loader.load(url, (obj) => resolve(obj), undefined, reject);
-    } else {
-      const loader = new GLTFLoader();
-      loader.load(url, (gltf) => resolve(gltf.scene), undefined, reject);
-    }
-  });
+  const promise = isFbx
+    ? fetch(url)
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${url}`);
+          return res.arrayBuffer();
+        })
+        .then((buf) => {
+          const loader = new FBXLoader();
+          const origWarn = console.warn;
+          // 静音混元 FBX 材质中 Three.js 不支持的 ShininessExponent/ReflectionFactor 无害警告
+          console.warn = (...args: unknown[]) => {
+            const first = typeof args[0] === "string" ? args[0] : "";
+            const second = typeof args[1] === "string" ? args[1] : "";
+            if (
+              first.includes("THREE.FBXLoader") &&
+              /ShininessExponent|ReflectionFactor/i.test(`${first} ${second}`)
+            ) {
+              return;
+            }
+            origWarn(...args);
+          };
+          try {
+            return loader.parse(buf, "");
+          } finally {
+            console.warn = origWarn;
+          }
+        })
+    : new Promise<THREE.Object3D>((resolve, reject) => {
+        const loader = new GLTFLoader();
+        loader.load(url, (gltf) => resolve(gltf.scene), undefined, reject);
+      });
   assetCache.set(url, promise);
   return promise;
 }
@@ -803,8 +856,21 @@ export const GlbRiggedCharacter: React.FC<GlbRiggedCharacterProps> = ({
           rotateCharSpace(bones.rightUpperArm, 1, 0, 0, 12 * postureArmWeight * DEG);
           rotateCharSpace(bones.leftForeArm, 0, 1, 0, -28 * postureArmWeight * DEG);
           rotateCharSpace(bones.rightForeArm, 0, 1, 0, 28 * postureArmWeight * DEG);
-          rotateCharSpace(bones.leftForeArm, 1, 0, 0, -10 * postureArmWeight * DEG);
-          rotateCharSpace(bones.rightForeArm, 1, 0, 0, -10 * postureArmWeight * DEG);
+          // 假装敲键盘律动（老板路过时疯狂敲键；LV.02/03 轻快敲击）
+          const tType =
+            pose.typingIntensity > 0.02
+              ? Math.sin(timeSec * 24) * 5.2 * pose.typingIntensity * postureArmWeight
+              : 0;
+          const tShld =
+            pose.typingIntensity > 0.02
+              ? Math.sin(timeSec * 24) * 1.5 * pose.typingIntensity * postureArmWeight
+              : 0;
+          if (Math.abs(tShld) > 0.01) {
+            rotateCharSpace(bones.leftShoulder, 0, 0, 1, tShld * DEG);
+            rotateCharSpace(bones.rightShoulder, 0, 0, 1, tShld * DEG);
+          }
+          rotateCharSpace(bones.leftForeArm, 1, 0, 0, (-10 * postureArmWeight + tType) * DEG);
+          rotateCharSpace(bones.rightForeArm, 1, 0, 0, (-10 * postureArmWeight - tType) * DEG);
         }
       }
     } else {
@@ -884,20 +950,27 @@ export const GlbRiggedCharacter: React.FC<GlbRiggedCharacterProps> = ({
     rotateCharSpace(bones.leftToeBase, 1, 0, 0, -anatLeftLift * 14 * DEG);
     rotateCharSpace(bones.rightToeBase, 1, 0, 0, -anatRightLift * 14 * DEG);
 
-    // 5. 叠加颈部三轴拉伸动画（58% 颈椎 + 42% 头部）+ 随重拍俏皮摆头（颈部拉伸模式为 0）
+    // 5. 叠加颈部三轴拉伸动画（58% 颈椎 + 42% 头部）+ 随重拍俏皮摆头（颈部拉伸模式为 0）+ 长按憋力微颤
     const roll = pose.neckRollRad;
     const pitch = -pose.neckPitchRad; // 负角仰头，正角低头
     const yaw = pose.neckYawRad;
     const groove = pose.headGrooveRad ?? 0;
+    const tremor =
+      pose.strainShake > 0.05
+        ? Math.sin(timeSec * 44) * 1.4 * pose.strainShake * DEG
+        : 0;
+    if (Math.abs(tremor) > 1e-5) {
+      rotateCharSpace(bones.chest ?? bones.spine1, 0, 0, 1, tremor * 0.65);
+    }
     if (bones.neck) {
       rotateCharSpace(bones.neck, 0, 0, 1, roll * 0.58 + groove * 0.45);
       rotateCharSpace(bones.neck, 1, 0, 0, pitch * 0.55 + bobSigned * 1.1 * DEG);
       rotateCharSpace(bones.neck, 0, 1, 0, yaw * 0.5 + groove * 0.18);
-      rotateCharSpace(bones.head, 0, 0, 1, roll * 0.42 + groove * 0.55);
+      rotateCharSpace(bones.head, 0, 0, 1, roll * 0.42 + groove * 0.55 + tremor);
       rotateCharSpace(bones.head, 1, 0, 0, pitch * 0.45 + bobSigned * 1.8 * DEG);
       rotateCharSpace(bones.head, 0, 1, 0, yaw * 0.5 + groove * 0.22);
     } else {
-      rotateCharSpace(bones.head, 0, 0, 1, roll + groove);
+      rotateCharSpace(bones.head, 0, 0, 1, roll + groove + tremor);
       rotateCharSpace(bones.head, 1, 0, 0, pitch + bobSigned * 2.5 * DEG);
       rotateCharSpace(bones.head, 0, 1, 0, yaw + groove * 0.35);
     }

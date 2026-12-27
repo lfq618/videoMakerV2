@@ -13,6 +13,7 @@ import { z } from "zod";
 import { IntroCountdown } from "../components/IntroCountdown";
 import { OutroSummary } from "../components/OutroSummary";
 import { SafeAreaOverlay } from "../components/SafeAreaOverlay";
+import { BossAlertBanner } from "../components/hud/BossAlertBanner";
 import { HudOverlay } from "../components/hud/HudOverlay";
 import { OfficeGirl25DStage } from "../components/stage/OfficeGirl25DStage";
 import { OfficeGirl3DStage } from "../components/stage/OfficeGirl3DStage";
@@ -92,9 +93,9 @@ export function makeDefaultWorkoutProps(
     bpm: plugin.defaultBpm,
     chartPath: "",
     bgmSrc: "bgm.mp3",
-    sfxSrc: "",
-    bgmVolume: 0.82,
-    sfxVolume: 0.78,
+    sfxSrc: `sfx/gameplay-${exercise}.wav`,
+    bgmVolume: 0.76,
+    sfxVolume: 0.58,
     beatOffsetMs: 0,
     gameplaySec: platform === "shorts" ? 50.7 : plugin.defaultGameplaySec,
     audioStartSec: 3.0,
@@ -253,6 +254,15 @@ export const RhythmWorkoutVideo: React.FC<RhythmWorkoutProps> = ({
   const sfxStartFrame = Math.max(0, introFrames + Math.round((beatOffsetMs / 1000) * fps));
   const showMusicNotes = isOutro || (!isIntro && workoutState.currentLevel.level === 3);
   const cameraFloatY = Math.sin((frame / fps) * Math.PI * 0.55) * 0.035;
+  const activeThoughtBubble = isIntro ? copy.introBubble : isOutro ? null : workoutState.thoughtBubble;
+  const bubbleVariant = isIntro
+    ? "intro"
+    : workoutState.bossAlert.phase === "alert"
+      ? "alert"
+      : workoutState.bossAlert.phase === "cleared"
+        ? "cleared"
+        : "normal";
+  const outroTimeSec = Math.max(0, (frame - (introFrames + gameplayFrames)) / fps);
 
   return (
     <AbsoluteFill
@@ -379,9 +389,26 @@ export const RhythmWorkoutVideo: React.FC<RhythmWorkoutProps> = ({
         )
       ) : null}
 
-      {sfxSrc.trim().length > 0 ? (
+      {sfxSrc.trim().length > 0 && sfxVolume > 0 ? (
         <Sequence from={sfxStartFrame} premountFor={premountFrames} name="SFXTrack">
           <Audio src={staticFile(sfxSrc)} volume={sfxVolume} />
+        </Sequence>
+      ) : null}
+
+      {sfxVolume > 0 ? (
+        <Sequence from={0} durationInFrames={introFrames} premountFor={premountFrames} name="IntroSFX">
+          <Audio src={staticFile(`sfx/countdown-${platform}.wav`)} volume={sfxVolume * 0.9} />
+        </Sequence>
+      ) : null}
+
+      {sfxVolume > 0 ? (
+        <Sequence
+          from={introFrames + gameplayFrames}
+          durationInFrames={Math.min(outroFrames, Math.round(2.8 * fps))}
+          premountFor={premountFrames}
+          name="OutroSFX"
+        >
+          <Audio src={staticFile("sfx/outro-cheer.wav")} volume={sfxVolume * 0.92} />
         </Sequence>
       ) : null}
 
@@ -413,6 +440,10 @@ export const RhythmWorkoutVideo: React.FC<RhythmWorkoutProps> = ({
           isOutro={isOutro}
           showMusicNotes={showMusicNotes}
           particleTimeSec={frame / fps}
+          thoughtBubble={activeThoughtBubble}
+          bubbleVariant={bubbleVariant}
+          currentLevel={workoutState.currentLevel.level}
+          outroTimeSec={outroTimeSec}
         />
       ) : (
         <OfficeGirl25DStage
@@ -427,6 +458,8 @@ export const RhythmWorkoutVideo: React.FC<RhythmWorkoutProps> = ({
           isOutro={isOutro}
           showMusicNotes={showMusicNotes}
           particleTimeSec={frame / fps}
+          thoughtBubble={activeThoughtBubble}
+          bubbleVariant={bubbleVariant}
         />
       )}
 
@@ -451,6 +484,16 @@ export const RhythmWorkoutVideo: React.FC<RhythmWorkoutProps> = ({
       </div>
 
       <div style={{ position: "absolute", inset: 0, zIndex: 6, pointerEvents: "none" }}>
+        {!isIntro && !isOutro ? (
+          <BossAlertBanner
+            bossAlert={workoutState.bossAlert}
+            alertText={copy.bossAlertBanner}
+            clearedText={copy.bossClearedBanner}
+            frame={frame}
+            fps={fps}
+          />
+        ) : null}
+
         <Sequence from={0} durationInFrames={introFrames} premountFor={premountFrames} name="IntroCountdown">
           <IntroCountdown
             exercise={exercise}
@@ -477,6 +520,8 @@ export const RhythmWorkoutVideo: React.FC<RhythmWorkoutProps> = ({
             platform={platform}
             copy={copy}
             songTitle={songTitle}
+            rankTitle={copy.outroRankTitle}
+            paidTag={copy.outroPaidTag}
             outroCta={outroCta}
             outroSubCta={outroSubCta}
             totalReps={totalReps}
