@@ -46,7 +46,3 @@ npm run render:neck:douyin
 npm run render:kegel:douyin
 ```
 
-# 混元3d
-```
-API-KEY: sk-1OwfqbSWr1V8drI183dHPS8JsXjk416tq4Td7eJikMSGa0h5
-```
