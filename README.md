@@ -46,3 +46,12 @@ npm run render:neck:douyin
 npm run render:kegel:douyin
 ```
 
+# 混元3d
+
+如需重新生成 3D 角色，请在项目根目录创建 `.env`（已被 `.gitignore` 忽略），并写入：
+
+```
+HUNYUAN3D_API_KEY=your_api_key_here
+```
+
+然后运行 `npm run gen:hunyuan3d`。不要把真实 API Key 写进 README 或其他会提交到仓库的文件。
