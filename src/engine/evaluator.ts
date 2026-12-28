@@ -14,18 +14,35 @@ import {
   WorkoutFrameState,
 } from "../exercises/types";
 
-export function getBossAlertWindow(exercise: ExerciseId): {
+export function getBossAlertWindow(
+  exercise: ExerciseId,
+  gameplayDurationSec?: number,
+): {
   startSec: number;
   endSec: number;
   clearEndSec: number;
 } {
-  if (exercise === "kegel") {
-    return { startSec: 24.0, endSec: 28.0, clearEndSec: 30.0 };
+  const base =
+    exercise === "kegel"
+      ? { startSec: 24.0, endSec: 28.0, clearEndSec: 30.0 }
+      : exercise === "neck"
+        ? { startSec: 27.5, endSec: 31.5, clearEndSec: 33.5 }
+        : { startSec: 28.0, endSec: 32.0, clearEndSec: 34.0 };
+  const ratio = exercise === "kegel" ? 0.46 : exercise === "neck" ? 0.53 : 0.54;
+
+  if (gameplayDurationSec !== undefined) {
+    if (gameplayDurationSec < 12) {
+      return { startSec: -1, endSec: -1, clearEndSec: -1 };
+    }
+    if (gameplayDurationSec < base.clearEndSec + 2.0) {
+      const startSec = Math.round(gameplayDurationSec * ratio * 100) / 100;
+      const endSec = Math.round((startSec + 4.0) * 100) / 100;
+      const clearEndSec = Math.round((endSec + 2.0) * 100) / 100;
+      return { startSec, endSec, clearEndSec };
+    }
   }
-  if (exercise === "neck") {
-    return { startSec: 27.5, endSec: 31.5, clearEndSec: 33.5 };
-  }
-  return { startSec: 28.0, endSec: 32.0, clearEndSec: 34.0 };
+
+  return base;
 }
 
 const ALL_TRACKS: TrackId[] = ["left", "right", "both", "up", "down", "squeeze"];
@@ -270,7 +287,7 @@ export function evaluateWorkoutFrame(
   const basePose = plugin.evaluatePose(ctx);
 
   // 老板路过警报状态机
-  const bossWin = getBossAlertWindow(plugin.id);
+  const bossWin = getBossAlertWindow(plugin.id, gameplayDurationSec);
   let bossAlert: BossAlertState = { phase: "none", progress: 0 };
   if (gameplayTimeSec >= bossWin.startSec && gameplayTimeSec < bossWin.endSec) {
     bossAlert = {

@@ -479,6 +479,89 @@ def _make_glide_chime(sr: int, f_start: float, f_end: float, duration_s: float, 
     return sig.astype(np.float32)
 
 
+def get_boss_alert_window(
+    exercise: str,
+    gameplay_sec: float,
+) -> Tuple[float, float, float] | None:
+    if gameplay_sec < 12.0:
+        return None
+    if exercise == "kegel":
+        base = (24.0, 28.0, 30.0)
+        ratio = 0.46
+    elif exercise == "neck":
+        base = (27.5, 31.5, 33.5)
+        ratio = 0.53
+    else:
+        base = (28.0, 32.0, 34.0)
+        ratio = 0.54
+
+    if gameplay_sec < base[2] + 2.0:
+        start_sec = round(gameplay_sec * ratio, 2)
+        end_sec = round(start_sec + 4.0, 2)
+        clear_end_sec = round(end_sec + 2.0, 2)
+        return (start_sec, end_sec, clear_end_sec)
+    return base
+
+
+def _make_sparkle_chime(
+    sr: int,
+    freqs: List[float],
+    duration_s: float = 0.48,
+) -> np.ndarray:
+    """明亮升级/危机解除闪亮和弦（与 generate_comedy_sfx.py 对齐）。"""
+    n = max(1, int(round(duration_s * sr)))
+    t = np.linspace(0.0, duration_s, n, endpoint=False, dtype=np.float64)
+    out = np.zeros(n, dtype=np.float64)
+    for i, f in enumerate(freqs):
+        delay = i * 0.035
+        td = np.maximum(0.0, t - delay)
+        active = (t >= delay).astype(np.float64)
+        env = np.exp(-td * 7.5) * np.minimum(1.0, td / 0.008) * active
+        out += (np.sin(2.0 * np.pi * f * td) + 0.25 * np.sin(4.0 * np.pi * f * td)) * env
+    return (out / max(1, len(freqs)) * 0.68).astype(np.float32)
+
+
+def _make_boss_alarm(sr: int, duration_s: float = 0.72) -> np.ndarray:
+    """喜剧风老板路过双音警报（bee-boo bee-boo + 结尾上滑提醒音）。"""
+    n = max(1, int(round(duration_s * sr)))
+    t = np.linspace(0.0, duration_s, n, endpoint=False, dtype=np.float64)
+    out = np.zeros(n, dtype=np.float64)
+    segs = [
+        (0.00, 0.14, 920.0),
+        (0.14, 0.28, 690.0),
+        (0.31, 0.45, 960.0),
+        (0.45, 0.62, 660.0),
+    ]
+    for s0, s1, freq in segs:
+        mask = (t >= s0) & (t < s1)
+        tl = t[mask] - s0
+        seg_dur = s1 - s0
+        env = np.minimum(1.0, tl / 0.01) * np.minimum(1.0, (seg_dur - tl) / 0.015)
+        sig = np.sin(2.0 * np.pi * freq * tl) + 0.35 * np.sin(6.0 * np.pi * freq * tl)
+        out[mask] += sig * env * 0.36
+    whoosh_len = min(n, int(round(0.12 * sr)))
+    whoosh_t = np.linspace(0.0, 0.12, whoosh_len, endpoint=False, dtype=np.float64)
+    wf = 380.0 + 980.0 * (whoosh_t / 0.12) ** 1.4
+    wp = 2.0 * np.pi * np.cumsum(wf) / sr
+    whoosh = np.sin(wp) * np.sin(np.pi * whoosh_t / 0.12) * 0.22
+    out[n - whoosh_len :] += whoosh
+    return out.astype(np.float32)
+
+
+def _make_exhale_puff(sr: int, duration_s: float = 0.48) -> np.ndarray:
+    """确定性轻柔呼气声效（用于长按结束放松瞬间）。"""
+    n = max(1, int(round(duration_s * sr)))
+    t = np.linspace(0.0, duration_s, n, endpoint=False, dtype=np.float64)
+    rng = np.random.default_rng(42)
+    noise = rng.standard_normal(n)
+    smooth = np.convolve(noise, np.ones(19) / 19.0, mode="same")
+    low = np.convolve(noise, np.ones(95) / 95.0, mode="same")
+    band = smooth - low * 0.65
+    env = np.sin(np.pi * (t / max(duration_s, 1e-4))) ** 1.3
+    out = band / (np.max(np.abs(band)) + 1e-6) * env * 0.26
+    return out.astype(np.float32)
+
+
 def _mix(ch_l: np.ndarray, ch_r: np.ndarray, sig: np.ndarray, start_idx: int, pan_l: float, pan_r: float, gain: float) -> None:
     if start_idx < 0 or start_idx >= len(ch_l):
         return
@@ -494,6 +577,8 @@ def synthesize_sfx_track(
     bpm: float,
     total_duration_sec: float,
     output_wav: Path,
+    level_boundaries: Tuple[float, float],
+    boss_window: Tuple[float, float, float] | None = None,
     sr: int = 44100,
 ) -> float:
     total_samples = int(round((total_duration_sec + 1.2) * sr))
@@ -505,10 +590,13 @@ def synthesize_sfx_track(
         hit_right = _make_woodblock_hit(sr, 940.0, 0.075)
         hit_both = _make_woodblock_hit(sr, 860.0, 0.11, add_chime=True, add_snap=True)
         hit_hold = _make_woodblock_hit(sr, 660.0, 0.16, add_chime=True)
+        ankle_exhale = _make_exhale_puff(sr, 0.45)
         for note in notes:
             idx = int(round(note["timeSec"] * sr))
             if note["type"] == "hold":
                 _mix(left_ch, right_ch, hit_hold, idx, 0.85, 0.85, 0.95)
+                exhale_idx = int(round((note["timeSec"] + note["durationSec"]) * sr))
+                _mix(left_ch, right_ch, ankle_exhale, exhale_idx, 0.72, 0.72, 0.48)
             elif note["track"] == "left":
                 _mix(left_ch, right_ch, hit_left, idx, 0.88, 0.52, 0.85)
             elif note["track"] == "right":
@@ -550,10 +638,23 @@ def synthesize_sfx_track(
             else:
                 _mix(left_ch, right_ch, up_tap, int(round(start_s * sr)), 0.80, 0.80, 0.85)
 
+    # 关卡升级闪亮提示音（LV.02 / LV.03）
+    lv_freqs = [523.25, 783.99, 1046.5] if exercise == "kegel" else [587.33, 880.0, 1174.66]
+    lv_chime = _make_sparkle_chime(sr, lv_freqs, 0.55)
+    for lv_t in level_boundaries:
+        _mix(left_ch, right_ch, lv_chime, int(round(lv_t * sr)), 0.78, 0.78, 0.68)
+
+    # 老板路过彩蛋警报与解除叮声
+    if boss_window is not None:
+        boss_alarm = _make_boss_alarm(sr, 0.72)
+        clear_chime = _make_sparkle_chime(sr, [659.25, 987.77, 1318.5], 0.48)
+        _mix(left_ch, right_ch, boss_alarm, int(round(boss_window[0] * sr)), 0.85, 0.85, 0.95)
+        _mix(left_ch, right_ch, clear_chime, int(round(boss_window[1] * sr)), 0.82, 0.82, 0.76)
+
     left_ch = np.tanh(left_ch * 1.1)
     right_ch = np.tanh(right_ch * 1.1)
     peak = max(float(np.max(np.abs(left_ch))), float(np.max(np.abs(right_ch))), 1e-6)
-    scale = 0.50 / peak
+    scale = 0.72 / peak
     left_ch *= scale
     right_ch *= scale
     final_peak = max(float(np.max(np.abs(left_ch))), float(np.max(np.abs(right_ch))))
@@ -576,34 +677,34 @@ def to_posix_rel(path: Path, base: Path) -> str:
 
 EXERCISE_META = {
     "ankle": {
-        "title_zh": "用脚尖弹《{stem}》",
-        "title_en": "{title} Toe-Tap Flow",
-        "hook_zh": "久坐小腿水肿/粗壮救星🔥 {sec}秒跟练",
-        "hook_en": "SITTING ALL DAY? 🔥 {sec}s LEG PUMP",
-        "cta_zh": "评论区打「脚尖已打卡」",
-        "sub_zh": "#工位健身  #瘦小腿  #音游跟练",
-        "cta_en": 'Comment "DONE 🔥" if you finished LV.3!',
-        "sub_en": "Did your shins burn?  #DeskWorkout #Shorts",
+        "title_zh": "桌下踩电音《{stem}》",
+        "title_en": "Desk Rave · {title}",
+        "hook_zh": "带薪摸鱼练小腿🔥 {sec}秒老板看不出",
+        "hook_en": "PAID TO WORK OUT 🔥 {sec}s BOSS CAN'T TELL",
+        "cta_zh": "评论区扣「老板没发现」打卡",
+        "sub_zh": "@你的工位搭子 一起带薪瘦小腿  #工位摸鱼 #瘦小腿",
+        "cta_en": 'Comment "BOSS DIDN\'T SEE" 🔥',
+        "sub_en": "Tag your desk buddy  #DeskWorkout #Shorts",
     },
     "neck": {
-        "title_zh": "跟着节奏做颈部操《{stem}》",
-        "title_en": "{title} Neck Relief Flow",
-        "hook_zh": "低头族颈椎僵硬救星🔥 {sec}秒慢节奏拉伸",
-        "hook_en": "TECH NECK RELIEF 🔥 {sec}s GENTLE FLOW",
-        "cta_zh": "评论区打「脖子已松开」",
-        "sub_zh": "#颈椎拉伸  #低头族  #工位放松",
-        "cta_en": 'Comment "RELAXED ✨" after the stretch!',
-        "sub_en": "Feel lighter instantly  #NeckStretch #Shorts",
+        "title_zh": "带薪拯救僵硬脖子《{stem}》",
+        "title_en": "Save Your Stiff Neck · {title}",
+        "hook_zh": "摸鱼护颈{sec}秒🔥 专治PPT颈椎病",
+        "hook_en": "SHRIMP POSTURE? 🔥 {sec}s NECK RESCUE",
+        "cta_zh": "评论区扣「脖子咔吧响」",
+        "sub_zh": "@低头族搭子 拯救富贵包  #颈椎拉伸 #打工人自救",
+        "cta_en": 'Comment "HEARD A CRACK 😂"',
+        "sub_en": "Tag a shrimp-posture friend  #NeckStretch #Shorts",
     },
     "kegel": {
         "title_zh": "工位隐蔽提肛《{stem}》",
-        "title_en": "{title} Core Kegel Rhythm",
-        "hook_zh": "工位隐蔽提肛打卡🔥 {sec}秒核心盆底唤醒",
-        "hook_en": "SECRET DESK KEGEL 🔥 {sec}s CORE PULSE",
-        "cta_zh": "评论区打「悄悄练完了」",
-        "sub_zh": "#提肛运动  #盆底肌  #工位隐蔽健身",
-        "cta_en": 'Comment "DONE 💪" — nobody even noticed!',
-        "sub_en": "Stealth desk workout  #KegelRhythm #Shorts",
+        "title_en": "Stealth Kegel · {title}",
+        "hook_zh": "工位带薪提肛🔥 {sec}秒表面搬砖暗中发力",
+        "hook_en": "SECRET DESK KEGEL 🔥 {sec}s ZERO COWORKERS KNOW",
+        "cta_zh": "评论区扣「同事没发现」",
+        "sub_zh": "@工位搭子 表面敲代码暗中提肛  #提肛运动 #工位健身",
+        "cta_en": 'Comment "NO ONE KNEW 💪"',
+        "sub_en": "Tag your work bestie  #KegelRhythm #Shorts",
     },
 }
 
@@ -618,6 +719,12 @@ def main() -> int:
     parser.add_argument("--duration", type=float, default=50.0, help="目标正片时长（秒）")
     parser.add_argument("--start", type=float, default=-1.0, help="手动起点秒数（<0 自动能量选段）")
     parser.add_argument("--offset", type=float, default=0.0, help="初始 beatOffsetMs 毫秒偏移")
+    parser.add_argument(
+        "--character-mode",
+        choices=["3d-rigged", "2.5d-puppet"],
+        default="3d-rigged",
+        help="角色渲染模式（默认 3d-rigged 混元3D骨骼模型）",
+    )
     args = parser.parse_args()
 
     audio_path = Path(args.audio_path).resolve()
@@ -683,8 +790,17 @@ def main() -> int:
         bgm_rel = to_posix_rel(dest_bgm, public_root)
 
     sfx_path = out_public_dir / "sfx.wav"
-    print(f"[3/4] 合成 {exercise} 专属立体声 SFX ...")
-    sfx_peak = synthesize_sfx_track(exercise, notes, bpm, gameplay_sec, sfx_path)
+    boss_window = get_boss_alert_window(exercise, gameplay_sec)
+    print(f"[3/4] 合成 {exercise} 专属立体声 SFX (含升级提示与老板警报) ...")
+    sfx_peak = synthesize_sfx_track(
+        exercise,
+        notes,
+        bpm,
+        gameplay_sec,
+        sfx_path,
+        level_boundaries=boundaries,
+        boss_window=boss_window,
+    )
     sfx_rel = to_posix_rel(sfx_path, public_root)
 
     chart_path = out_public_dir / "chart.json"
@@ -712,14 +828,15 @@ def main() -> int:
         "chartPath": chart_rel,
         "bgmSrc": bgm_rel,
         "sfxSrc": sfx_rel,
-        "bgmVolume": 0.80,
-        "sfxVolume": 0.78,
+        "bgmVolume": 0.76,
+        "sfxVolume": 0.58,
         "beatOffsetMs": float(args.offset),
         "bpm": bpm,
         "gameplaySec": gameplay_sec,
         "audioStartSec": audio_start_sec,
         "levelBoundaries": [boundaries[0], boundaries[1]],
-        "characterMode": "2.5d-puppet",
+        "characterMode": args.character_mode,
+        "show3DDesk": exercise != "kegel",
         "showSafeArea": False,
     }
     dy_props = {
@@ -743,7 +860,13 @@ def main() -> int:
 
     print("[4/4] 完成！")
     print(f"  exercise={exercise} | slug={slug} | BPM={bpm} (raw {raw_bpm:.1f})")
+    boss_info = (
+        f"{boss_window[0]:.2f}s..{boss_window[1]:.2f}s (clear {boss_window[2]:.2f}s)"
+        if boss_window is not None
+        else "disabled"
+    )
     print(f"  notes={len(notes)} | totalReps={total_reps} | min_gap={min_gap:.3f}s | sfx_peak={sfx_peak:.3f}")
+    print(f"  characterMode={args.character_mode} | boss_alert={boss_info}")
     print(f"  chart : public/{chart_rel}")
     print(f"  sfx   : public/{sfx_rel}")
     print(f"  props : out/charts/{slug}/{exercise}/props-douyin.json")

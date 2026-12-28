@@ -33,7 +33,7 @@ const calcDuration = (props: RhythmWorkoutProps) => {
 
 const calculateWorkoutMetadata: CalculateMetadataFunction<
   RhythmWorkoutProps
-> = async ({ props, abortSignal }) => {
+> = async ({ props, defaultProps, abortSignal }) => {
   const timing = PLATFORM_TIMING[props.platform];
 
   if (props.chartPath.trim().length > 0) {
@@ -43,6 +43,11 @@ const calculateWorkoutMetadata: CalculateMetadataFunction<
     }
     const chart = ChartFileSchema.parse(await res.json());
     const gameplayFrames = Math.max(60, Math.round(chart.gameplaySec * VIDEO_FPS));
+    const hasCustomBgm =
+      props.bgmSrc.trim().length > 0 && props.bgmSrc !== defaultProps.bgmSrc;
+    const hasCustomSfx =
+      props.sfxSrc.trim().length > 0 && props.sfxSrc !== defaultProps.sfxSrc;
+    const hasCustomDesk = props.show3DDesk !== defaultProps.show3DDesk;
     return {
       durationInFrames: timing.introFrames + gameplayFrames + timing.outroFrames,
       defaultOutName: `${chart.exercise}-${chart.slug}-${props.platform}.mp4`,
@@ -54,8 +59,9 @@ const calculateWorkoutMetadata: CalculateMetadataFunction<
         audioStartSec: chart.audioStartSec,
         levelBoundaries: chart.levelBoundaries,
         customNotes: chart.notes,
-        bgmSrc: props.bgmSrc.trim().length > 0 ? props.bgmSrc : chart.bgmSrc,
-        sfxSrc: props.sfxSrc.trim().length > 0 ? props.sfxSrc : chart.sfxSrc,
+        bgmSrc: hasCustomBgm ? props.bgmSrc : chart.bgmSrc,
+        sfxSrc: hasCustomSfx ? props.sfxSrc : chart.sfxSrc,
+        show3DDesk: hasCustomDesk ? props.show3DDesk : chart.exercise !== "kegel",
       },
     };
   }

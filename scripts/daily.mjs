@@ -23,6 +23,7 @@ if (rawArgs.length === 0 || rawArgs.includes("--help") || rawArgs.includes("-h")
       "  --duration <sec>      正片时长（秒，默认 50）",
       "  --start <sec>         手动指定高潮起点（默认 -1 自动检测）",
       "  --offset <ms>         初始 beatOffsetMs 微调（毫秒）",
+      "  --character-mode <m>  3d-rigged | 2.5d-puppet (默认 3d-rigged)",
       "  --render              分析完成后立即渲染抖音与 Shorts 双版本 MP4",
     ].join("\n"),
   );
