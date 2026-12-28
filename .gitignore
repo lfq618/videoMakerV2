@@ -1,4 +1,4 @@
-# Environment & secrets
+# Secrets
 .env
 .env.*
 !.env.example
@@ -9,9 +9,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+*.log
 *.tsbuildinfo
 
-# Remotion & build outputs
+# Remotion & pipeline outputs
 out/
 build/
 dist/
@@ -25,9 +26,12 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-# IDE & editors
+# Editors
 .idea/
+.vscode/
 *.swp
 *.swo
 *~
@@ -37,4 +41,10 @@ venv/
 Thumbs.db
 desktop.ini
 
+# Local song library
 public/songs/
+
+# Generated charts; keep the built-in demo
+public/charts/*
+!public/charts/demo-canon/
+!public/charts/demo-canon/**
